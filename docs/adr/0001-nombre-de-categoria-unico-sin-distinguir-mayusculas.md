@@ -1,0 +1,3 @@
+# Nombre de categoría único sin distinguir mayúsculas, comparado en Python
+
+"Pizzas", "pizzas" y "PIZZAS" son la misma categoría (409 `NombreDuplicado`), también contra categorías dadas de baja, porque la baja lógica no libera el nombre. La comparación se hace en el Service con `strip().casefold()` y no con `func.lower()` en la consulta, porque el `lower()` de SQLite (base aceptada para desarrollo) solo pliega A–Z y dejaría pasar "Ñoquis" contra "ÑOQUIS". No se agrega una columna normalizada para no apartarse de los campos del UML, que se evalúan uno por uno. La restricción UNIQUE exacta de la base queda como red de seguridad.

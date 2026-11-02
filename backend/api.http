@@ -1,0 +1,387 @@
+# Food Store API — peticiones de prueba
+# Se ejecutan en orden con la extensión REST Client de VS Code (o en IntelliJ).
+# La cookie de sesión se recuerda entre peticiones: cada login cambia de usuario.
+# Requisitos: backend corriendo y seed cargado (python -m app.db.seed).
+
+@base = http://localhost:8000/api/v1
+@json = application/json
+
+########## 1. Auth ##########
+
+### Registro de cliente nuevo
+# Esperado: 201
+# @name registro
+POST {{base}}/auth/register
+Content-Type: {{json}}
+
+{
+  "username": "ana{{$timestamp}}",
+  "full_name": "Ana Pérez",
+  "email": "ana{{$timestamp}}@mail.com",
+  "password": "Ana12345"
+}
+
+### Registro duplicado (username del seed)
+# Esperado: 409
+POST {{base}}/auth/register
+Content-Type: {{json}}
+
+{ "username": "admin", "full_name": "Otro", "email": "otro{{$timestamp}}@mail.com", "password": "12345678" }
+
+### Registro con contraseña corta
+# Esperado: 422
+POST {{base}}/auth/register
+Content-Type: {{json}}
+
+{ "username": "corto{{$timestamp}}", "full_name": "Corto", "email": "c{{$timestamp}}@mail.com", "password": "123" }
+
+### Login incorrecto
+# Esperado: 401
+POST {{base}}/auth/token
+Content-Type: application/x-www-form-urlencoded
+
+username=admin&password=incorrecta
+
+### Perfil sin sesión
+# Esperado: 401
+GET {{base}}/auth/me
+
+### Login admin (setea la cookie access_token)
+# Esperado: 200
+POST {{base}}/auth/token
+Content-Type: application/x-www-form-urlencoded
+
+username=admin&password=Admin1234!
+
+### Perfil del admin
+# Esperado: 200
+GET {{base}}/auth/me
+
+########## 2. Usuarios (admin) ##########
+
+### Listar usuarios
+# Esperado: 200
+GET {{base}}/admin/usuarios
+
+### Desactivar al cliente recién registrado
+# Esperado: 200
+POST {{base}}/admin/usuarios/{{registro.response.body.$.id}}/desactivar
+
+### Desactivar otra vez (idempotente)
+# Esperado: 200
+POST {{base}}/admin/usuarios/{{registro.response.body.$.id}}/desactivar
+
+### Activar
+# Esperado: 200
+POST {{base}}/admin/usuarios/{{registro.response.body.$.id}}/activar
+
+### Usuario inexistente
+# Esperado: 404
+POST {{base}}/admin/usuarios/999999/activar
+
+### El admin no puede desactivarse a sí mismo (id 1 = admin del seed)
+# Esperado: 400
+POST {{base}}/admin/usuarios/1/desactivar
+
+########## 3. Categorías ##########
+
+### Listar categorías activas (público)
+# Esperado: 200
+GET {{base}}/categorias
+
+### Crear categoría
+# Esperado: 201
+# @name categoria
+POST {{base}}/categorias
+Content-Type: {{json}}
+
+{ "nombre": "Sushi {{$timestamp}}", "descripcion": "Piezas por unidad" }
+
+### Nombre duplicado sin distinguir mayúsculas
+# Esperado: 409
+POST {{base}}/categorias
+Content-Type: {{json}}
+
+{ "nombre": "PIZZAS" }
+
+### Nombre demasiado corto
+# Esperado: 422
+POST {{base}}/categorias
+Content-Type: {{json}}
+
+{ "nombre": "S" }
+
+### Detalle
+# Esperado: 200
+GET {{base}}/categorias/{{categoria.response.body.$.id}}
+
+### Actualizar (parcial: conserva el nombre)
+# Esperado: 200
+PUT {{base}}/categorias/{{categoria.response.body.$.id}}
+Content-Type: {{json}}
+
+{ "descripcion": "Piezas por unidad y combinados" }
+
+### Actualizar con nombre de otra categoría
+# Esperado: 409
+PUT {{base}}/categorias/{{categoria.response.body.$.id}}
+Content-Type: {{json}}
+
+{ "nombre": "Bebidas" }
+
+### Categoría inexistente
+# Esperado: 404
+GET {{base}}/categorias/999999
+
+########## 4. Productos ##########
+
+### Listado paginado (público)
+# Esperado: 200
+GET {{base}}/productos?skip=0&limit=5
+
+### Búsqueda sin distinguir mayúsculas + filtro por categoría
+# Esperado: 200
+GET {{base}}/productos?search=PIZZA&categoria_id=1
+
+### Solo no disponibles
+# Esperado: 200
+GET {{base}}/productos?disponible=false
+
+### limit fuera de rango
+# Esperado: 422
+GET {{base}}/productos?limit=500
+
+### Crear producto en la categoría nueva
+# Esperado: 201
+# @name producto
+POST {{base}}/productos
+Content-Type: {{json}}
+
+{
+  "nombre": "Roll Philadelphia",
+  "descripcion": "Salmón y queso crema, 8 piezas",
+  "precio_base": 8900,
+  "imagen_url": "https://images.unsplash.com/photo-1579871494447-9811cf80d66c?w=600",
+  "stock": 10,
+  "categoria_id": {{categoria.response.body.$.id}}
+}
+
+### Crear con categoría inexistente
+# Esperado: 404
+POST {{base}}/productos
+Content-Type: {{json}}
+
+{ "nombre": "Huérfano", "precio_base": 100, "categoria_id": 999999 }
+
+### Crear con precio negativo
+# Esperado: 422
+POST {{base}}/productos
+Content-Type: {{json}}
+
+{ "nombre": "Negativo", "precio_base": -1, "categoria_id": 1 }
+
+### Detalle con su categoría
+# Esperado: 200
+GET {{base}}/productos/{{producto.response.body.$.id}}
+
+### Actualizar precio (parcial)
+# Esperado: 200
+PUT {{base}}/productos/{{producto.response.body.$.id}}
+Content-Type: {{json}}
+
+{ "precio_base": 9200 }
+
+### Cambiar a categoría inexistente
+# Esperado: 404
+PUT {{base}}/productos/{{producto.response.body.$.id}}
+Content-Type: {{json}}
+
+{ "categoria_id": 999999 }
+
+### Cambiar stock y disponibilidad
+# Esperado: 200
+PATCH {{base}}/productos/{{producto.response.body.$.id}}/stock
+Content-Type: {{json}}
+
+{ "stock": 3, "disponible": true }
+
+### Stock negativo
+# Esperado: 422
+PATCH {{base}}/productos/{{producto.response.body.$.id}}/stock
+Content-Type: {{json}}
+
+{ "stock": -5 }
+
+########## 5. Pedidos como cliente ##########
+
+### Login cliente del seed
+# Esperado: 200
+POST {{base}}/auth/token
+Content-Type: application/x-www-form-urlencoded
+
+username=cliente&password=Cliente1234!
+
+### El cliente no puede crear categorías
+# Esperado: 403
+POST {{base}}/categorias
+Content-Type: {{json}}
+
+{ "nombre": "Prohibida {{$timestamp}}" }
+
+### Crear pedido (descuenta stock: 3 → 1)
+# Esperado: 201
+# @name pedido
+POST {{base}}/pedidos
+Content-Type: {{json}}
+
+{
+  "items": [
+    { "producto_id": {{producto.response.body.$.id}}, "cantidad": 2 },
+    { "producto_id": 1, "cantidad": 1 }
+  ],
+  "forma_pago": "TRANSFERENCIA",
+  "direccion_entrega": "Av. Corrientes 1234, CABA",
+  "notas": "Tocar timbre 3B"
+}
+
+### Stock insuficiente (queda 1)
+# Esperado: 400
+POST {{base}}/pedidos
+Content-Type: {{json}}
+
+{ "items": [{ "producto_id": {{producto.response.body.$.id}}, "cantidad": 2 }], "forma_pago": "EFECTIVO", "direccion_entrega": "Calle Falsa 123" }
+
+### Producto repetido
+# Esperado: 400
+POST {{base}}/pedidos
+Content-Type: {{json}}
+
+{ "items": [{ "producto_id": 1, "cantidad": 1 }, { "producto_id": 1, "cantidad": 2 }], "forma_pago": "EFECTIVO", "direccion_entrega": "Calle Falsa 123" }
+
+### Producto inexistente
+# Esperado: 404
+POST {{base}}/pedidos
+Content-Type: {{json}}
+
+{ "items": [{ "producto_id": 999999, "cantidad": 1 }], "forma_pago": "EFECTIVO", "direccion_entrega": "Calle Falsa 123" }
+
+### Forma de pago inválida y sin ítems
+# Esperado: 422
+POST {{base}}/pedidos
+Content-Type: {{json}}
+
+{ "items": [], "forma_pago": "TARJETA", "direccion_entrega": "abc" }
+
+### Mis pedidos
+# Esperado: 200
+GET {{base}}/pedidos?skip=0&limit=10
+
+### Detalle de mi pedido
+# Esperado: 200
+GET {{base}}/pedidos/{{pedido.response.body.$.id}}
+
+### El cliente no ve el resumen
+# Esperado: 403
+GET {{base}}/pedidos/resumen
+
+### El cliente no cambia estados
+# Esperado: 403
+PATCH {{base}}/pedidos/{{pedido.response.body.$.id}}/estado
+Content-Type: {{json}}
+
+{ "estado": "EN_PREPARACION" }
+
+### Segundo pedido, para cancelarlo
+# Esperado: 201
+# @name pedido2
+POST {{base}}/pedidos
+Content-Type: {{json}}
+
+{ "items": [{ "producto_id": {{producto.response.body.$.id}}, "cantidad": 1 }], "forma_pago": "EFECTIVO", "direccion_entrega": "Calle Falsa 123" }
+
+### Cancelar mi pedido PENDIENTE (restituye stock)
+# Esperado: 200
+PATCH {{base}}/pedidos/{{pedido2.response.body.$.id}}/cancelar
+
+### Cancelar otra vez (ya no está PENDIENTE)
+# Esperado: 400
+PATCH {{base}}/pedidos/{{pedido2.response.body.$.id}}/cancelar
+
+########## 6. Gestión de pedidos (admin) ##########
+
+### Login admin
+# Esperado: 200
+POST {{base}}/auth/token
+Content-Type: application/x-www-form-urlencoded
+
+username=admin&password=Admin1234!
+
+### Todos los pedidos, filtrados por estado
+# Esperado: 200
+GET {{base}}/pedidos?estado=PENDIENTE
+
+### /cancelar sobre un pedido ajeno
+# Esperado: 403
+PATCH {{base}}/pedidos/{{pedido.response.body.$.id}}/cancelar
+
+### Transición inválida (PENDIENTE → ENTREGADO)
+# Esperado: 400
+PATCH {{base}}/pedidos/{{pedido.response.body.$.id}}/estado
+Content-Type: {{json}}
+
+{ "estado": "ENTREGADO" }
+
+### Avanzar a EN_PREPARACION
+# Esperado: 200
+PATCH {{base}}/pedidos/{{pedido.response.body.$.id}}/estado
+Content-Type: {{json}}
+
+{ "estado": "EN_PREPARACION" }
+
+### Avanzar a ENTREGADO
+# Esperado: 200
+PATCH {{base}}/pedidos/{{pedido.response.body.$.id}}/estado
+Content-Type: {{json}}
+
+{ "estado": "ENTREGADO" }
+
+### Un estado terminal no admite cambios
+# Esperado: 400
+PATCH {{base}}/pedidos/{{pedido.response.body.$.id}}/estado
+Content-Type: {{json}}
+
+{ "estado": "CANCELADO" }
+
+### Pedido inexistente
+# Esperado: 404
+GET {{base}}/pedidos/999999
+
+### Resumen del panel
+# Esperado: 200
+GET {{base}}/pedidos/resumen
+
+########## 7. Bajas lógicas ##########
+
+### Baja del producto
+# Esperado: 204
+DELETE {{base}}/productos/{{producto.response.body.$.id}}
+
+### El producto dado de baja se trata como inexistente
+# Esperado: 404
+GET {{base}}/productos/{{producto.response.body.$.id}}
+
+### Baja de la categoría
+# Esperado: 204
+DELETE {{base}}/categorias/{{categoria.response.body.$.id}}
+
+### La categoría dada de baja se trata como inexistente
+# Esperado: 404
+DELETE {{base}}/categorias/{{categoria.response.body.$.id}}
+
+### Logout (borra la cookie)
+# Esperado: 200
+POST {{base}}/auth/logout
+
+### Sin sesión otra vez
+# Esperado: 401
+GET {{base}}/auth/me
