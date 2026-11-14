@@ -6,7 +6,7 @@ Autor: **Ivan Daniliuk**.
 Aplicación web para un negocio de comidas. Los clientes se registran, recorren el catálogo, arman un carrito y confirman pedidos con dirección de entrega y forma de pago. El administrador gestiona categorías, productos, stock, pedidos y usuarios desde un panel.
 
 - **Repositorio:** https://github.com/IvanDaniliuk01/food-store
-- **Video de demostración:** _(link público del video)_
+- **Video de demostración:** https://youtu.be/j9F-TqfvAT0
 
 | Parte | Stack |
 |---|---|
